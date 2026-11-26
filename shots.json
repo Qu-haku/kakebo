@@ -1,0 +1,6 @@
+[
+  { "file": "1-dashboard.jpg", "path": "#/", "viewport": { "width": 1280, "height": 800 } },
+  { "file": "2-list.jpg", "path": "#/list", "viewport": { "width": 1280, "height": 800 } },
+  { "file": "3-report.jpg", "path": "#/report", "viewport": { "width": 1280, "height": 800 } },
+  { "file": "4-dashboard-phone.jpg", "path": "#/", "viewport": { "width": 390, "height": 844 } }
+]
