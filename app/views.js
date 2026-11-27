@@ -52,7 +52,7 @@ function monthPicker(month) {
   </div>`;
 }
 function heading(title, description, month, aside = '') {
-  return `<div class="page-heading"><div><h1>${title}</h1><p>${description}</p></div>
+  return `<div class="page-heading"><div><h1>${title}</h1>${description ? `<p>${description}</p>` : ''}</div>
     <div class="heading-actions">${month ? monthPicker(month) : ''}${aside}</div></div>`;
 }
 function monthChange(value, before, key) {
@@ -68,10 +68,10 @@ function monthChange(value, before, key) {
 }
 function summary(data, previous) {
   const rows = [
-    ['収入', 'income'], ['支出', 'expense'], ['収支（差額）', 'balance'], ['貯蓄率', 'rate'],
+    ['収支（差額）', 'balance'], ['収入', 'income'], ['支出', 'expense'], ['貯蓄率', 'rate'],
   ];
   return `<dl class="summary with-rate">${rows.map(([label, key]) =>
-    `<div class="${data[key] < 0 ? 'negative' : key}"><dt>${label}</dt>
+    `<div class="${key}${data[key] < 0 ? ' negative' : ''}"><dt>${label}</dt>
       <dd>${key === 'rate' ? percent(data[key]) : yen(data[key])}</dd>
       ${previous === undefined ? '' : monthChange(data[key], previous?.[key], key)}</div>`).join('')}</dl>`;
 }
@@ -122,7 +122,7 @@ function axis(peak, trough = 0) {
   return Array.from({ length: count }, (_, index) => bottom + index * step);
 }
 function gridLines(ticks, left, width, y) {
-  return ticks.map(value => `<path d="M${left} ${y(value)}h${width}" class="svg-grid"/>
+  return ticks.map(value => `<path d="M${left} ${y(value)}h${width}" class="svg-grid${value === 0 ? ' svg-baseline' : ''}"/>
     <text x="${left - 6}" y="${y(value) + 4}" text-anchor="end">${number(value)}</text>`).join('');
 }
 function bars(rows, state, month, excludeFixed) {
@@ -142,14 +142,14 @@ function bars(rows, state, month, excludeFixed) {
   const peak = Math.max(0, ...Object.values(data.byDay));
   const ticks = axis(Math.max(peak, target));
   return [false, true].map(compact => barPlot(data, days, peak, target, ticks, compact)).join('') + `
-    <div class="chart-note"><span><i class="dot" style="--category:var(--green)"></i>${excludeFixed ? '日別の変動費' : '日別の全支出'}</span>
-    ${peak ? `<span><i class="dot" style="--category:var(--amber)"></i>最多の日</span>` : ''}
+    <div class="chart-note"><span><i class="dot" style="--category:var(--chart-green)"></i>${excludeFixed ? '日別の変動費' : '日別の全支出'}</span>
+    ${peak ? `<span><i class="dot" style="--category:var(--chart-peak)"></i>最多の日</span>` : ''}
     ${target ? `<span><i class="line-key budget-key"></i>変動費予算の目安 ${yen(Math.round(target))}／日</span>` : ''}</div>
     ${days < monthDays ? `<p class="chart-range panel-note">${days}日まで表示</p>` : ''}`;
 }
 function barPlot(data, days, peak, target, ticks, compact) {
   const width = compact ? 350 : 608;
-  const left = Math.max(compact ? 47 : 56, number(ticks.at(-1)).length * 7 + 8);
+  const left = Math.max(compact ? 47 : 56, number(ticks.at(-1)).length * 8 + 12);
   const plot = width - left - 17;
   const space = plot / days;
   const bottom = 154;
@@ -169,7 +169,7 @@ function barPlot(data, days, peak, target, ticks, compact) {
     `<text x="${left + (day - .5) * space}" y="175" text-anchor="middle">${day}日</text>`).join('');
   return `<svg class="daily-chart ${compact ? 'compact-chart' : 'wide-chart'}" viewBox="0 0 ${width} 184"
     role="img" aria-label="日別支出の棒グラフ、単位は円">
-    <text x="4" y="13">円</text>${gridLines(ticks, left, plot, y)}${columns}
+    <text class="axis-unit" x="${left - 6}" y="13" text-anchor="end">円</text>${gridLines(ticks, left, plot, y)}${columns}
     ${target ? `<path d="M${left} ${y(target)}h${plot}" class="budget-guide"/>` : ''}${labels}</svg>`;
 }
 function progress(actual, limit) {
@@ -200,12 +200,12 @@ export function dashboard({ state, month, excludeFixed = true }) {
     `<li><time datetime="${escape(row.date)}">${shortDate(row.date)}</time><div><b>${escape(row.memo || row.category)}</b>
       <small>${escape(row.category)}</small></div>${signed(row)}</li>`).join('')}</ul>` :
     blank('まだ記録がありません。収入や支出を追加しましょう。');
-  return heading('今月の家計簿', '収支と日々の支出を、ひと月ごとに。', month) + summary(data, previous) +
+  return heading('今月の家計簿', '', month) + summary(data, previous) +
     `<div class="dashboard-grid">
-      ${panel('支出の内訳', '<span class="panel-note">カテゴリ別</span>', donut(data), 'breakdown')}
       ${panel('日ごとの支出', dailyFilter, bars(rows, state, month, excludeFixed), 'daily')}
+      ${panel('最近の記録', '<a class="text-link" href="#/list">明細を見る</a>', recent, 'recent-panel')}
+      ${panel('支出の内訳', '<span class="panel-note">カテゴリ別</span>', donut(data), 'breakdown')}
       ${panel('予算の進み具合', '<a class="text-link" href="#/budget">予算を見る</a>', budgetPreview(state, data))}
-      ${panel('最近の記録', '<a class="text-link" href="#/list">明細を見る</a>', recent)}
     </div>`;
 }
 export function listRows(rows, filters) {
@@ -258,7 +258,7 @@ export function editor({ state, id }) {
       <label>金額（円）<input type="number" name="amount" min="1" step="1" inputmode="numeric" required value="${escape(row?.amount ?? '')}"></label>
       <label>メモ <small>任意</small><input type="text" name="memo" value="${escape(row?.memo ?? '')}"></label>
       <p class="form-message negative" data-form-message role="alert" hidden></p>
-      <div class="form-actions"><button class="button primary">保存する</button><a class="button" href="#/list">キャンセル</a></div>
+      <div class="form-actions"><button class="button primary">保存</button><a class="button" href="#/list">キャンセル</a></div>
     </form>`;
 }
 function comparison(actual, before) {
@@ -287,7 +287,7 @@ function monthlyTrend(transactions, month) {
 function trendPlot(months, ticks, compact) {
   const width = compact ? 350 : 1000;
   const labelSize = Math.max(...ticks.map(value => number(value).length));
-  const left = Math.max(compact ? 53 : 73, labelSize * 7 + 8);
+  const left = Math.max(compact ? 53 : 73, labelSize * 8 + 12);
   const plot = width - left - 12;
   const space = plot / months.length;
   const first = ticks[0];
@@ -312,7 +312,7 @@ function trendPlot(months, ticks, compact) {
       <title>${labelMonth(month)} 貯蓄額 ${yen(data.balance)}</title></circle>` : '').join('');
   return `<svg class="trend-chart ${compact ? 'compact-chart' : 'wide-chart'}" viewBox="0 0 ${width} 200"
     role="img" aria-label="月別の収入と支出の棒グラフ、貯蓄額の折れ線、単位は円">
-    <text x="4" y="13">円</text>${gridLines(ticks, left, plot, y)}
+    <text class="axis-unit" x="${left - 6}" y="13" text-anchor="end">円</text>${gridLines(ticks, left, plot, y)}
     ${columns}<path d="${line}" class="savings-line"/>${points}</svg>`;
 }
 export function report({ state, month }) {
@@ -373,8 +373,8 @@ export function settings({ state, notice, persistent = true }) {
         ${persistent ? '' : '<p class="sample-note" role="status">ブラウザーに保存できません。変更はページを閉じると失われます。</p>'}
         ${state.sample ? '<p class="sample-note">サンプルデータが入っています。「すべてのデータを削除」から消去できます。</p>' : ''}`)}
       ${panel('CSVで入出力', '', `<p>記録をCSVで保存できます。読み込んだ行は現在の記録に追加されます。</p>
-        <div class="form-actions"><button type="button" class="button primary" data-action="export">CSVエクスポート</button></div>
-        <label class="file-label">CSVインポート<input type="file" id="csv-input" accept=".csv,text/csv"></label>
+        <div class="form-actions"><button type="button" class="button primary" data-action="export">CSV出力</button></div>
+        <label class="file-label">CSV読み込み<input type="file" id="csv-input" accept=".csv,text/csv"></label>
         <p class="form-message" role="status"${notice ? '' : ' hidden'}>${escape(notice || '')}</p>`)}
       ${panel('使い方', '', '<ol class="instructions"><li>「記録を追加」で、日付・カテゴリ・金額を入力します。</li><li>明細で記録を見直し、レポートで前月と比較できます。</li><li>予算の設定は全月に適用されます。月を切り替えて実績を確認できます。</li></ol>')}
       ${panel('データの初期化', '', '<p>復元ではサンプルに置き換わります。削除すると、記録と予算設定が空になります。</p><div class="form-actions"><button class="button" type="button" data-action="restore">サンプルデータを復元</button><button class="button danger" type="button" data-action="clear">すべてのデータを削除</button></div>')}
