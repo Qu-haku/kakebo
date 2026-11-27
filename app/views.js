@@ -1,4 +1,4 @@
-import { categories, colors, expense } from './data.js';
+import { categories, colors, expense, fixedCostCategories, isInsurance, monthlyTotals, sampleThrough } from './data.js';
 import { daysInMonth, firstMonth, inMonth, lastMonth, newest, shiftMonth, today, totals } from './store.js';
 
 export const escape = value => String(value).replace(/[&<>"']/g, character =>
@@ -11,7 +11,7 @@ const percent = value => value === null ? '—' : `${value.toLocaleString('ja-JP
 const sum = values => values.reduce((total, value) => total + value, 0);
 const labelMonth = month => `${Number(month.slice(0, 4))}年${Number(month.slice(5))}月`;
 const shortDate = date => `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日`;
-const add = '<a class="button primary" href="#/add">＋ 記録を追加</a>';
+const monthExport = '<button class="button" type="button" data-action="export-month">CSV出力</button>';
 const blank = message => `<p class="empty">${message}</p>`;
 const panel = (title, detail, body, extra = '') => `<section class="panel ${extra}">
   <div class="panel-head"><h2>${title}</h2>${detail}</div>${body}</section>`;
@@ -34,15 +34,15 @@ const paths = {
 };
 const icon = name => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
 export const navigation = [
-  ['home', '#/', 'ダッシュボード', 'ホーム'],
-  ['list', '#/list', '明細', '明細'],
-  ['report', '#/report', 'レポート', 'レポート'],
-  ['budget', '#/budget', '予算', '予算'],
-  ['settings', '#/settings', '設定', '設定'],
+  ['home', '#/', 'ダッシュボード'],
+  ['list', '#/list', '明細'],
+  ['report', '#/report', 'レポート'],
+  ['budget', '#/budget', '予算'],
+  ['settings', '#/settings', '設定'],
 ];
-export function navMarkup(mobile) {
-  return navigation.map(([name, url, title, short]) =>
-    `<a href="${url}" data-route="${name}">${icon(name)}<span>${mobile ? short : title}</span></a>`).join('');
+export function navMarkup() {
+  return navigation.map(([name, url, title]) =>
+    `<a href="${url}" data-route="${name}">${icon(name)}<span>${title}</span></a>`).join('');
 }
 function monthPicker(month) {
   return `<div class="month-picker" aria-label="表示月">
@@ -55,15 +55,25 @@ function heading(title, description, month, aside = '') {
   return `<div class="page-heading"><div><h1>${title}</h1><p>${description}</p></div>
     <div class="heading-actions">${month ? monthPicker(month) : ''}${aside}</div></div>`;
 }
-function summary(data, rate = false) {
+function monthChange(value, before, key) {
+  if (value == null || before == null) return '<small class="month-change">前月比 —</small>';
+  const delta = value - before;
+  const sign = delta > 0 ? '+' : delta < 0 ? '−' : '±';
+  const change = key === 'rate' ? `${percent(Math.abs(delta)).slice(0, -1)}pt` : yen(Math.abs(delta));
+  const relative = key !== 'rate' && before > 0
+    ? ` (${sign}${percent(Math.abs(delta / before) * 100)})` : '';
+  const favorable = key === 'expense' ? delta < 0 : delta > 0;
+  const style = delta ? favorable ? 'change-good' : 'change-bad' : '';
+  return `<small class="month-change ${style}">前月比 ${sign}${change}${relative}</small>`;
+}
+function summary(data, previous) {
   const rows = [
-    ['収入', yen(data.income), 'income'],
-    ['支出', yen(data.expense), 'expense'],
-    ['収支（差額）', yen(data.balance), data.balance < 0 ? 'negative' : 'balance'],
+    ['収入', 'income'], ['支出', 'expense'], ['収支（差額）', 'balance'], ['貯蓄率', 'rate'],
   ];
-  if (rate) rows.push(['貯蓄率', percent(data.rate), data.rate < 0 ? 'negative' : 'rate']);
-  return `<dl class="summary ${rate ? 'with-rate' : ''}">${rows.map(([label, value, style]) =>
-    `<div class="${style}"><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+  return `<dl class="summary with-rate">${rows.map(([label, key]) =>
+    `<div class="${data[key] < 0 ? 'negative' : key}"><dt>${label}</dt>
+      <dd>${key === 'rate' ? percent(data[key]) : yen(data[key])}</dd>
+      ${previous === undefined ? '' : monthChange(data[key], previous?.[key], key)}</div>`).join('')}</dl>`;
 }
 const dot = name => `<i class="dot" style="--category:${colors[name] ?? '#938d80'}" aria-hidden="true"></i>`;
 const chip = name => `<span class="chip">${dot(name)}${escape(name)}</span>`;
@@ -75,15 +85,20 @@ const bySpend = data => expense.map(([name]) => [name, data.byCategory[name] ?? 
 function donut(data) {
   if (!data.expense) return blank('支出を記録すると、カテゴリごとの内訳が表示されます。');
   const spending = bySpend(data).filter(([, value]) => value);
-  const major = spending.slice(0, 5);
-  const rest = sum(spending.slice(5).map(([, value]) => value));
+  const major = spending.slice(0, 8);
+  let rest = sum(spending.slice(8).map(([, value]) => value));
+  while (rest >= data.expense * .1) {
+    const next = spending[major.length];
+    major.push(next);
+    rest -= next[1];
+  }
   const segments = [...major.map(([name, value]) => [name, value, colors[name]])];
   if (rest) segments.push(['ほかのカテゴリ', rest, '#b4ada0']);
   let offset = 0;
   const arcs = segments.map(([name, amount, color]) => {
     const length = amount / data.expense * 100;
     const arc = `<circle cx="82" cy="82" r="66" pathLength="100" fill="none" stroke="${color}"
-      stroke-width="17" stroke-dasharray="${length} ${100 - length}" stroke-dashoffset="${-offset}"
+      stroke-width="14" stroke-dasharray="${length} ${100 - length}" stroke-dashoffset="${-offset}"
       transform="rotate(-90 82 82)"><title>${name} ${yen(amount)}</title></circle>`;
     offset += length;
     return arc;
@@ -92,41 +107,70 @@ function donut(data) {
     <svg viewBox="0 0 164 164" role="img" aria-label="カテゴリ別の支出割合">${arcs}</svg>
     <div class="donut-center"><span>支出合計</span><strong>${yen(data.expense)}</strong></div>
     </div><ul class="donut-legend">${segments.map(([name, amount, color]) =>
-      `<li><span><i class="dot" style="--category:${color}" aria-hidden="true"></i>${name}</span><b>${yen(amount)}</b></li>`).join('')}</ul></div>`;
+      `<li><span><i class="dot" style="--category:${color}" aria-hidden="true"></i>${name}</span><span class="legend-share">${percent(amount / data.expense * 100)}</span><b>${yen(amount)}</b></li>`).join('')}</ul></div>`;
 }
-function bars(data, month) {
-  if (!data.expense) return blank('この月の支出はまだありません。記録を追加すると日ごとの支出が表示されます。');
-  return barPlot(data, month, false) + barPlot(data, month, true) + `
-    <div class="chart-note"><span><i class="dot" style="--category:var(--green)"></i>日別支出</span>
-    <span><i class="dot" style="--category:var(--amber)"></i>支出が最も多い日</span></div>`;
+function axis(peak, trough = 0) {
+  const range = peak - trough;
+  if (!Number.isFinite(range) || range < 0) return [0, 1];
+  const interval = range / 4 || 1;
+  const magnitude = Math.max(1, 10 ** Math.floor(Math.log10(interval)));
+  const step = ([1, 2, 5, 10].find(factor => factor * magnitude >= interval) ?? 10) * magnitude;
+  const top = Math.max(step, Math.ceil(peak / step) * step);
+  const bottom = Math.floor(trough / step) * step;
+  const count = Math.round((top - bottom) / step) + 1;
+  if (!Number.isFinite(count) || count < 2) return [0, 1];
+  return Array.from({ length: count }, (_, index) => bottom + index * step);
 }
-function barPlot(data, month, compact) {
-  const days = daysInMonth(month);
-  const peak = Math.max(...Object.values(data.byDay));
-  const step = Math.max(1, Math.ceil(peak / 3000) * 1000);
-  const ceiling = step * 3;
+function gridLines(ticks, left, width, y) {
+  return ticks.map(value => `<path d="M${left} ${y(value)}h${width}" class="svg-grid"/>
+    <text x="${left - 6}" y="${y(value) + 4}" text-anchor="end">${number(value)}</text>`).join('');
+}
+function bars(rows, state, month, excludeFixed) {
+  const monthDays = daysInMonth(month);
+  const cutoff = state.sample && month === sampleThrough.slice(0, 7)
+    ? sampleThrough : today();
+  const elapsed = month === cutoff.slice(0, 7) ? Number(cutoff.slice(-2)) : month < cutoff ? monthDays : 1;
+  const days = Math.max(elapsed, Number(rows[0]?.date.slice(-2) ?? 0));
+  const variableBudget = sum(expense.filter(([name]) => !fixedCostCategories.includes(name))
+    .map(([name]) => name === '医療・保険'
+      ? Math.max(0, (state.budgets[name] ?? 0) - sum(rows.filter(isInsurance).map(row => row.amount)))
+      : state.budgets[name] ?? 0));
+  const target = Number.isFinite(variableBudget) ? variableBudget / monthDays : 0;
+  const data = totals(excludeFixed
+    ? rows.filter(row => !fixedCostCategories.includes(row.category) && !isInsurance(row)) : rows);
+  if (!data.expense && !target) return blank(`この月の${excludeFixed ? '変動費' : '支出'}はまだありません。`);
+  const peak = Math.max(0, ...Object.values(data.byDay));
+  const ticks = axis(Math.max(peak, target));
+  return [false, true].map(compact => barPlot(data, days, peak, target, ticks, compact)).join('') + `
+    <div class="chart-note"><span><i class="dot" style="--category:var(--green)"></i>${excludeFixed ? '日別の変動費' : '日別の全支出'}</span>
+    ${peak ? `<span><i class="dot" style="--category:var(--amber)"></i>最多の日</span>` : ''}
+    ${target ? `<span><i class="line-key budget-key"></i>変動費予算の目安 ${yen(Math.round(target))}／日</span>` : ''}</div>
+    ${days < monthDays ? `<p class="chart-range panel-note">${days}日まで表示</p>` : ''}`;
+}
+function barPlot(data, days, peak, target, ticks, compact) {
   const width = compact ? 350 : 608;
-  const left = compact ? 46 : 56;
-  const plot = width - left - 18;
+  const left = Math.max(compact ? 47 : 56, number(ticks.at(-1)).length * 7 + 8);
+  const plot = width - left - 17;
   const space = plot / days;
-  const grid = [0, 1, 2, 3].map(index => {
-    const y = 139 - index * 38;
-    return `<path d="M${left} ${y}h${plot}" class="svg-grid"/>
-      <text x="${left - 6}" y="${y + 4}" text-anchor="end">${number(index * step)}</text>`;
-  }).join('');
+  const bottom = 154;
+  const y = amount => bottom - amount / ticks.at(-1) * 130;
   const columns = Array.from({ length: days }, (_, index) => {
     const day = index + 1;
     const amount = data.byDay[day] ?? 0;
-    const height = amount ? Math.max(amount / ceiling * 114, 1) : 0;
-    return `<rect x="${left + index * space + space * .18}" width="${space * .64}" y="${139 - height}"
-      height="${height}" rx="1.5" class="${amount === peak ? 'bar-peak' : 'bar-normal'}"><title>${day}日 ${yen(amount)}</title></rect>`;
+    const height = amount ? Math.max(bottom - y(amount), 1) : 0;
+    const barWidth = Math.min(24, space * .65);
+    return `<rect x="${left + (index + .5) * space - barWidth / 2}" width="${barWidth}" y="${bottom - height}"
+      height="${height}" rx="1.5" class="${amount && amount === peak ? 'bar-peak' : 'bar-normal'}"><title>${day}日 ${yen(amount)}</title></rect>`;
   }).join('');
-  const tickDays = compact ? [1, 10, 20, days] : [1, 5, 10, 15, 20, 25, days];
-  const labels = tickDays.map(day =>
-    `<text x="${left + (day - .5) * space}" y="162" text-anchor="middle">${day}日</text>`).join('');
-  return `<svg class="daily-chart ${compact ? 'compact-chart' : 'wide-chart'}" viewBox="0 0 ${width} 172"
+  const interval = compact ? 10 : 5;
+  const tickDays = Array.from({ length: Math.floor(days / interval) }, (_, index) => (index + 1) * interval)
+    .filter(day => day <= days - (compact ? 4 : 3));
+  const labels = [...new Set([1, ...tickDays, days])].map(day =>
+    `<text x="${left + (day - .5) * space}" y="175" text-anchor="middle">${day}日</text>`).join('');
+  return `<svg class="daily-chart ${compact ? 'compact-chart' : 'wide-chart'}" viewBox="0 0 ${width} 184"
     role="img" aria-label="日別支出の棒グラフ、単位は円">
-    <text x="4" y="13">円</text>${grid}${columns}${labels}</svg>`;
+    <text x="4" y="13">円</text>${gridLines(ticks, left, plot, y)}${columns}
+    ${target ? `<path d="M${left} ${y(target)}h${plot}" class="budget-guide"/>` : ''}${labels}</svg>`;
 }
 function progress(actual, limit) {
   const ratio = limit ? actual / limit * 100 : actual ? 100 : 0;
@@ -145,17 +189,21 @@ function budgetPreview(state, data) {
       ${progress(actual, limit)}<div class="budget-status">${budgetStatus(actual, limit)}</div></div>`;
   }).join('')}</div>`;
 }
-export function dashboard({ state, month }) {
+export function dashboard({ state, month, excludeFixed = true }) {
   const rows = inMonth(state.transactions, month);
   const data = totals(rows);
+  const previousRows = month > firstMonth ? inMonth(state.transactions, shiftMonth(month, -1)) : [];
+  const previous = previousRows.length ? totals(previousRows) : null;
+  const dailyFilter = `<label class="daily-filter" title="住居費・通信費・教育費と、メモに「保険」を含む医療・保険の記録を除きます">
+    <input type="checkbox" id="exclude-fixed"${excludeFixed ? ' checked' : ''}>固定費を除く</label>`;
   const recent = rows.length ? `<ul class="recent">${rows.slice(0, 5).map(row =>
     `<li><time datetime="${escape(row.date)}">${shortDate(row.date)}</time><div><b>${escape(row.memo || row.category)}</b>
       <small>${escape(row.category)}</small></div>${signed(row)}</li>`).join('')}</ul>` :
     blank('まだ記録がありません。収入や支出を追加しましょう。');
-  return heading('今月の家計簿', '収支と日々の支出を、ひと月ごとに。', month) + summary(data, true) +
+  return heading('今月の家計簿', '収支と日々の支出を、ひと月ごとに。', month) + summary(data, previous) +
     `<div class="dashboard-grid">
       ${panel('支出の内訳', '<span class="panel-note">カテゴリ別</span>', donut(data), 'breakdown')}
-      ${panel('日ごとの支出', '<span class="panel-note">月内の推移</span>', bars(data, month), 'daily')}
+      ${panel('日ごとの支出', dailyFilter, bars(rows, state, month, excludeFixed), 'daily')}
       ${panel('予算の進み具合', '<a class="text-link" href="#/budget">予算を見る</a>', budgetPreview(state, data))}
       ${panel('最近の記録', '<a class="text-link" href="#/list">明細を見る</a>', recent)}
     </div>`;
@@ -185,7 +233,7 @@ export function listRows(rows, filters) {
       <div><dt>差額</dt><dd class="${data.balance < 0 ? 'negative' : 'positive'}">${yen(data.balance)}</dd></div></dl>`;
 }
 export function list({ state, month, filters }) {
-  return heading('明細', '記録を日付ごとに確認・編集できます。', month, add) +
+  return heading('明細', '記録を日付ごとに確認・編集できます。', month, monthExport) +
     `<section class="panel ledger"><form id="filters" class="filters" aria-label="明細の絞り込み">
       <label>種別<select name="type">${[['all', 'すべて'], ['income', '収入'], ['expense', '支出']].map(([value, title]) =>
         `<option value="${value}"${filters.type === value ? ' selected' : ''}>${title}</option>`).join('')}</select></label>
@@ -219,14 +267,63 @@ function comparison(actual, before) {
   if (!change) return '±0.0%';
   return `<span class="${change > 0 ? 'negative' : 'positive'}">${change > 0 ? '▲' : '▼'} ${percent(Math.abs(change))}</span>`;
 }
+function monthlyTrend(transactions, month) {
+  const totalsByMonth = monthlyTotals(transactions);
+  const months = [];
+  let cursor = month;
+  while (months.length < 6) {
+    months.unshift([cursor, totalsByMonth.get(cursor)]);
+    if (cursor === firstMonth) break;
+    cursor = shiftMonth(cursor, -1);
+  }
+  if (!months.some(([, data]) => data)) return blank('表示期間に収支の記録がありません。');
+  const recorded = months.flatMap(([, data]) => data ? [data] : []);
+  const ticks = axis(Math.max(0, ...recorded.flatMap(data => [data.income, data.expense])),
+    Math.min(0, ...recorded.map(data => data.balance)));
+  return [false, true].map(compact => trendPlot(months, ticks, compact)).join('') + `
+    <div class="chart-note"><span><i class="dot trend-income"></i>収入</span>
+    <span><i class="dot trend-expense"></i>支出</span><span><i class="line-key savings-key"></i>貯蓄額（収支）</span></div>`;
+}
+function trendPlot(months, ticks, compact) {
+  const width = compact ? 350 : 1000;
+  const labelSize = Math.max(...ticks.map(value => number(value).length));
+  const left = Math.max(compact ? 53 : 73, labelSize * 7 + 8);
+  const plot = width - left - 12;
+  const space = plot / months.length;
+  const first = ticks[0];
+  const range = ticks.at(-1) - first;
+  const y = amount => 168 - (amount - first) / range * 143;
+  const x = index => left + (index + .5) * space;
+  const barWidth = Math.min(space * .27, 36);
+  const zero = y(0);
+  const columns = months.map(([month, data], index) => {
+    const center = x(index);
+    const label = `${Number(month.slice(5))}月`;
+    const bars = data ? ['income', 'expense'].map((key, side) =>
+      `<rect x="${center + (side ? 2 : -barWidth - 2)}" y="${y(data[key])}" width="${barWidth}"
+        height="${zero - y(data[key])}" rx="2" class="trend-${key}"><title>${labelMonth(month)} ${side ? '支出' : '収入'} ${yen(data[key])}</title></rect>`).join('')
+      : `<text x="${center}" y="151" text-anchor="middle" class="trend-missing">記録なし</text>`;
+    return bars + `<text x="${center}" y="191" text-anchor="middle">${label}</text>`;
+  }).join('');
+  const line = months.map(([, data], index) => data
+    ? `${months[index - 1]?.[1] ? 'L' : 'M'}${x(index)} ${y(data.balance)}` : '').join(' ');
+  const points = months.map(([month, data], index) => data
+    ? `<circle cx="${x(index)}" cy="${y(data.balance)}" r="4" class="savings-point">
+      <title>${labelMonth(month)} 貯蓄額 ${yen(data.balance)}</title></circle>` : '').join('');
+  return `<svg class="trend-chart ${compact ? 'compact-chart' : 'wide-chart'}" viewBox="0 0 ${width} 200"
+    role="img" aria-label="月別の収入と支出の棒グラフ、貯蓄額の折れ線、単位は円">
+    <text x="4" y="13">円</text>${gridLines(ticks, left, plot, y)}
+    ${columns}<path d="${line}" class="savings-line"/>${points}</svg>`;
+}
 export function report({ state, month }) {
   const rows = inMonth(state.transactions, month);
   const data = totals(rows);
   const previousMonth = month === firstMonth ? null : shiftMonth(month, -1);
   const previous = previousMonth ? totals(inMonth(state.transactions, previousMonth)) : null;
+  const ranked = bySpend(data);
   const table = `<table class="report-table">
     <thead><tr><th scope="col">カテゴリ</th><th scope="col">支出</th><th scope="col">構成比</th><th scope="col">前月比</th></tr></thead>
-    <tbody>${bySpend(data).map(([name, actual]) => {
+    <tbody>${ranked.map(([name, actual]) => {
       const share = data.expense ? actual / data.expense * 100 : 0;
       return `<tr><th scope="row">${dot(name)}${name}</th><td>${yen(actual)}</td>
         <td><div class="share"><span>${percent(share)}</span><div class="share-track" aria-hidden="true"><i style="width:${share}%;background:${colors[name]}"></i></div></div></td>
@@ -234,13 +331,13 @@ export function report({ state, month }) {
     }).join('')}</tbody></table>`;
   const top = rows.filter(row => row.type === 'expense').sort((a, b) => b.amount - a.amount).slice(0, 3);
   return heading('月次レポート', '支出の構成と、前月からの変化を振り返ります。', month) + summary(data) +
+    panel('6ヶ月の収支推移', `<span class="panel-note">${labelMonth(month)}まで</span>`,
+      monthlyTrend(state.transactions, month), 'monthly-trend') +
     `<div class="report-grid">
       ${panel('カテゴリ別支出', `<span class="panel-note">${previousMonth ? `${labelMonth(previousMonth)}と比較` : '比較できる前月がありません'}</span>`, table, 'report-ledger')}
       <aside class="report-side">
         ${panel('1日あたり平均支出', '', `<strong class="feature-number">${yen(Math.round(data.expense / daysInMonth(month)))}</strong>
           <p class="panel-note">月の支出合計 ÷ ${daysInMonth(month)}日</p>`)}
-        ${panel('貯蓄率', '', `<strong class="feature-number ${data.rate < 0 ? 'negative' : ''}">${percent(data.rate)}</strong>
-          <p class="panel-note">${data.rate === null ? '収入を記録すると表示されます。' : '収支（差額） ÷ 収入'}</p>`)}
         ${panel('今月の大きな支出', '', top.length ? `<ol class="top-spend">${top.map(row =>
           `<li><div><b>${escape(row.memo || row.category)}</b><small>${shortDate(row.date)} ・ ${escape(row.category)}</small></div>
           <strong>${yen(row.amount)}</strong></li>`).join('')}</ol>` : blank('支出の記録がありません。'))}

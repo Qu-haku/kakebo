@@ -55,3 +55,19 @@ export function seed() {
   );
   return { transactions, budgets: defaultBudgets(), sample: true };
 }
+
+export const sampleThrough = '2026-11-26';
+export const fixedCostCategories = ['住居費', '通信費', '教育'];
+export const isInsurance = row => row.category === '医療・保険' && row.memo.includes('保険');
+
+export function monthlyTotals(rows) {
+  const months = new Map();
+  for (const row of rows) {
+    const month = row.date.slice(0, 7);
+    if (!months.has(month)) months.set(month, { income: 0, expense: 0, balance: 0 });
+    const total = months.get(month);
+    total[row.type] += row.amount;
+    total.balance = total.income - total.expense;
+  }
+  return months;
+}

@@ -50,7 +50,7 @@ function sanitizeState(raw) {
   }
   for (const [category] of categories.expense) {
     const value = raw?.budgets?.[category];
-    if (Number.isFinite(value) && value >= 0) state.budgets[category] = value;
+    if (validBudget(value)) state.budgets[category] = value;
   }
   state.sample = raw?.sample === true;
   return state;
@@ -112,6 +112,7 @@ export function validDate(date) {
   return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(date.slice(0, 7));
 }
 export const validAmount = amount => Number.isSafeInteger(amount) && amount > 0;
+export const validBudget = amount => Number.isSafeInteger(amount) && amount >= 0;
 
 function validTransaction(row) {
   return row && validDate(row.date) && (row.type === 'income' || row.type === 'expense') &&

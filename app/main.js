@@ -1,7 +1,7 @@
 import { seed } from './data.js';
 import {
   buildCsv, checkCsvSize, empty, identifier, inMonth, latestMonth, load, parseCsv,
-  put, remove, save, setBudget, shiftMonth, storageAvailable, storageKey, validAmount, validDate,
+  put, remove, save, setBudget, shiftMonth, storageAvailable, storageKey, validAmount, validBudget, validDate,
 } from './store.js';
 import {
   budget, categoryOptions, dashboard, editor, list, listRows, navMarkup, report, settings,
@@ -10,13 +10,14 @@ import {
 const app = document.querySelector('#app');
 const desktopNav = document.querySelector('.desktop-nav');
 const mobileNav = document.querySelector('.mobile-nav');
-desktopNav.innerHTML = navMarkup(false);
-mobileNav.innerHTML = navMarkup(true);
+desktopNav.innerHTML = navMarkup();
+mobileNav.innerHTML = navMarkup();
 const routes = { home: dashboard, list, add: editor, edit: editor, report, budget, settings };
 let state = load();
 let month = latestMonth(state.transactions);
 let filters = { type: 'all', category: '', keyword: '' };
 let notice = '';
+let excludeFixed = true;
 let current;
 let generation = 0;
 
@@ -40,7 +41,7 @@ function render() {
   current = route();
   paint(() => {
     app.innerHTML = routes[current.name]({
-      state, month, filters, notice, id: current.id, persistent: storageAvailable(),
+      state, month, filters, notice, excludeFixed, id: current.id, persistent: storageAvailable(),
     });
     const active = ['add', 'edit'].includes(current.name) ? 'list' : current.name;
     document.querySelectorAll('[data-route]').forEach(link => {
@@ -93,11 +94,13 @@ app.addEventListener('click', event => {
     app.querySelector('#list-results').focus({ preventScroll: true });
   }
   const action = button.dataset.action;
-  if (action === 'export') {
-    const url = URL.createObjectURL(new Blob([buildCsv(state.transactions)], { type: 'text/csv;charset=utf-8' }));
+  if (action === 'export' || action === 'export-month') {
+    const monthly = action === 'export-month';
+    const rows = monthly ? inMonth(state.transactions, month) : state.transactions;
+    const url = URL.createObjectURL(new Blob([buildCsv(rows)], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'kakebo.csv';
+    link.download = monthly ? `kakebo-${month}.csv` : 'kakebo.csv';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -124,6 +127,11 @@ app.addEventListener('input', event => {
 });
 app.addEventListener('change', async event => {
   const field = event.target;
+  if (field.id === 'exclude-fixed') {
+    excludeFixed = field.checked;
+    render();
+    app.querySelector('#exclude-fixed').focus({ preventScroll: true });
+  }
   const form = field.form;
   if (form?.id === 'filters' && ['type', 'category'].includes(field.name)) {
     filters[field.name] = field.value;
@@ -190,7 +198,7 @@ app.addEventListener('submit', event => {
   if (form.dataset.budget) {
     const input = values.get('amount');
     const amount = Number(input);
-    if (input === '' || !Number.isSafeInteger(amount) || amount < 0) {
+    if (input === '' || !validBudget(amount)) {
       message(form, '予算は0円以上の整数で入力してください。');
       form.elements.amount.focus();
       return;
