@@ -1,4 +1,4 @@
-import { categories, colors, expense, fixedCostCategories, isInsurance, monthlyTotals, sampleThrough } from './data.js';
+import { categories, expense, fixedCostCategories, isInsurance, monthlyTotals, sampleThrough } from './data.js';
 import { daysInMonth, firstMonth, inMonth, lastMonth, newest, shiftMonth, today, totals } from './store.js';
 
 export const escape = value => String(value).replace(/[&<>"']/g, character =>
@@ -75,7 +75,15 @@ function summary(data, previous) {
       <dd>${key === 'rate' ? percent(data[key]) : yen(data[key])}</dd>
       ${previous === undefined ? '' : monthChange(data[key], previous?.[key], key)}</div>`).join('')}</dl>`;
 }
-const dot = name => `<i class="dot" style="--category:${colors[name] ?? '#938d80'}" aria-hidden="true"></i>`;
+// Category colors are shared by the chart, legend, table and transaction labels.
+const categoryColors = {
+  '食費': '#376cce', '外食': '#639ae5', '日用品': '#8ca7ce',
+  '住居費': '#164ed1', '水道・光熱費': '#4b86c4', '通信費': '#94b8ef',
+  '交通費': '#31588a', '医療・保険': '#233e73', '娯楽・レジャー': '#6e85af',
+  '衣服・美容': '#5069a0', '教育': '#547eac', 'その他': '#697d9a',
+  '給与': '#164ed1', '副収入': '#639ae5', 'その他収入': '#5069a0',
+};
+const dot = name => `<i class="dot" style="--category:${categoryColors[name] ?? '#697d9a'}" aria-hidden="true"></i>`;
 const chip = name => `<span class="chip">${dot(name)}${escape(name)}</span>`;
 const signed = row => `<span class="transaction-amount ${row.type === 'income' ? 'positive' : 'negative'}">
   ${row.type === 'income' ? '+' : '−'}${yen(row.amount)}</span>`;
@@ -92,8 +100,8 @@ function donut(data) {
     major.push(next);
     rest -= next[1];
   }
-  const segments = [...major.map(([name, value]) => [name, value, colors[name]])];
-  if (rest) segments.push(['ほかのカテゴリ', rest, '#b4ada0']);
+  const segments = [...major.map(([name, value]) => [name, value, categoryColors[name]])];
+  if (rest) segments.push(['ほかのカテゴリ', rest, '#b8c9e1']);
   let offset = 0;
   const arcs = segments.map(([name, amount, color]) => {
     const length = amount / data.expense * 100;
@@ -142,7 +150,7 @@ function bars(rows, state, month, excludeFixed) {
   const peak = Math.max(0, ...Object.values(data.byDay));
   const ticks = axis(Math.max(peak, target));
   return [false, true].map(compact => barPlot(data, days, peak, target, ticks, compact)).join('') + `
-    <div class="chart-note"><span><i class="dot" style="--category:var(--chart-green)"></i>${excludeFixed ? '日別の変動費' : '日別の全支出'}</span>
+    <div class="chart-note"><span><i class="dot" style="--category:var(--chart-bar)"></i>${excludeFixed ? '日別の変動費' : '日別の全支出'}</span>
     ${peak ? `<span><i class="dot" style="--category:var(--chart-peak)"></i>最多の日</span>` : ''}
     ${target ? `<span><i class="line-key budget-key"></i>変動費予算の目安 ${yen(Math.round(target))}／日</span>` : ''}</div>
     ${days < monthDays ? `<p class="chart-range panel-note">${days}日まで表示</p>` : ''}`;
@@ -326,7 +334,7 @@ export function report({ state, month }) {
     <tbody>${ranked.map(([name, actual]) => {
       const share = data.expense ? actual / data.expense * 100 : 0;
       return `<tr><th scope="row">${dot(name)}${name}</th><td>${yen(actual)}</td>
-        <td><div class="share"><span>${percent(share)}</span><div class="share-track" aria-hidden="true"><i style="width:${share}%;background:${colors[name]}"></i></div></div></td>
+        <td><div class="share"><span>${percent(share)}</span><div class="share-track" aria-hidden="true"><i style="width:${share}%;background:${categoryColors[name]}"></i></div></div></td>
         <td>${previous ? comparison(actual, previous.byCategory[name] ?? 0) : '—'}</td></tr>`;
     }).join('')}</tbody></table>`;
   const top = rows.filter(row => row.type === 'expense').sort((a, b) => b.amount - a.amount).slice(0, 3);
