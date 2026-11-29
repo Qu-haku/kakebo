@@ -1,17 +1,12 @@
-export const expense = [
-  ['食費', '#388262', 42000], ['外食', '#cc9543', 18000],
-  ['日用品', '#8b9c66', 11000], ['住居費', '#235a45', 86000],
-  ['水道・光熱費', '#63928b', 16000], ['通信費', '#9c795d', 9000],
-  ['交通費', '#b4794e', 12000], ['医療・保険', '#a45951', 18000],
-  ['娯楽・レジャー', '#687c55', 15000], ['衣服・美容', '#a28667', 12000],
-  ['教育', '#767f9a', 10000], ['その他', '#938d80', 8000],
+const expenseCategories = [
+  ['食費', '#388262', 42000], ['外食', '#a76d20', 18000],
+  ['日用品', '#75824c', 11000], ['住居費', '#235a45', 86000],
+  ['水道・光熱費', '#527c76', 16000], ['通信費', '#8d6550', 9000],
+  ['交通費', '#9e603b', 12000], ['医療・保険', '#9f5048', 18000],
+  ['娯楽・レジャー', '#687c55', 15000], ['衣服・美容', '#8e7052', 12000],
+  ['教育', '#68728b', 10000], ['その他', '#746e62', 8000],
 ];
-export const income = [['給与', '#327454'], ['副収入', '#aa792e'], ['その他収入', '#71825e']];
-export const categories = { expense, income };
-export const colors = Object.fromEntries([...expense, ...income]);
-export const defaultBudgets = () => Object.fromEntries(expense.map(([name, , limit]) => [name, limit]));
-
-// Each row records a regular bill or a household purchase.
+const incomeCategories = ['給与', '副収入', 'その他収入'];
 const regular = [
   [1, 3, 86000, 'マンション家賃'], [5, 5, 7280, 'スマホ２台と自宅回線'],
   [10, 7, 12500, '医療保険料'], [12, 4, 7840, '電気代'],
@@ -42,32 +37,67 @@ const november = [
   [21, 1, 12400, '家族の誕生日ディナー'], [22, 0, 6250, '週末のまとめ買い'],
   [24, 2, 1860, 'キッチン用品の買い替え'], [26, 0, 5720, 'スーパーで食材の買い足し'],
 ];
+const purchases = [
+  [2, 0, 5980, 'スーパーで野菜と肉'], [3, 6, 3000, '通勤用ＩＣチャージ'],
+  [4, 1, 2850, '商店街の定食ランチ'], [6, 2, 2380, '洗濯洗剤と柔軟剤'],
+  [7, 0, 4260, '鮮魚店と八百屋'], [8, 11, 1430, '実家へ荷物を発送'],
+  [10, 8, 4300, '映画のチケット２枚'], [11, 0, 5200, 'お米５キロと卵'],
+  [13, 7, 2180, '歯科の定期検診'], [14, 1, 2580, '駅前のうどん店'],
+  [15, 9, 4800, '美容院でカット'], [17, 0, 7380, '週末分の食材と冷凍食品'],
+  [18, 8, 3100, '書店で文庫と雑誌'], [20, 2, 1800, 'スポンジと保存袋'],
+  [22, 6, 4600, '実家までの往復電車代'], [24, 0, 5960, '牛乳と果物の買い足し'],
+  [26, 1, 6420, '家族で回転寿司'], [27, 0, 6650, '作り置き用の魚と根菜'],
+];
+const history = [
+  ['2025-12', 10840, 6840, [[19, 11, 22800, '年末の帰省土産とお歳暮'], [25, 'その他収入', 246000, '冬の賞与']]],
+  ['2026-01', 12950, 7920, [[3, 8, 11700, '正月の親族との日帰り温泉']]],
+  ['2026-02', 14120, 8160, [[9, 9, 9200, '通勤用の防寒靴'], [24, '副収入', 18000, '写真撮影の報酬']]],
+  ['2026-03', 10460, 6670, [[21, 10, 12600, '新学期の教材と辞書']]],
+  ['2026-04', 7290, 5580, [[12, 8, 7600, '花見の弁当と植物園の入園料']]],
+  ['2026-05', 6520, 4570, [[5, 6, 15240, '連休に実家へ帰る特急券'], [28, '副収入', 14000, '記事の原稿料']]],
+  ['2026-06', 8170, 3820, [[16, 2, 4980, '梅雨用の室内物干し'], [25, 'その他収入', 220000, '夏の賞与']]],
+  ['2026-07', 12180, 3210, [[18, 8, 13900, '海水浴の駐車場とレンタル用品']]],
+  ['2026-08', 15860, 2940, [[14, 8, 22400, '夏休みの家族旅行の宿泊費']]],
+  ['2026-09', 11920, 3470, [[20, 0, 9480, '新米と秋の果物'], [28, '副収入', 16000, '冊子の校正料']]],
+];
 
-export function seed() {
-  const transactions = [[10, october], [11, november]].flatMap(([month, rows]) =>
-    [...regular, ...rows].map(([day, category, amount, memo], index) => ({
-      id: `sample-${month}-${index}`,
-      date: `2026-${month}-${String(day).padStart(2, '0')}`,
-      type: typeof category === 'number' ? 'expense' : 'income',
-      category: expense[category]?.[0] ?? category,
+function sampleLedger() {
+  const months = history.map(([month, electricity, gas, extra], monthIndex) => {
+    const bills = regular.map(([day, category, amount, memo]) =>
+      [day, category, memo === '電気代' ? electricity : memo === 'ガス代' ? gas : amount, memo]);
+    const shopping = purchases.map(([day, category, amount, memo], index) => [
+      day + (monthIndex + index) % 2, category,
+      amount + ((monthIndex * 7 + index * 3) % 13 - 6) * 80, memo,
+    ]);
+    return [month, [...bills, ...shopping, ...extra]];
+  });
+  months.push(['2026-10', [...regular, ...october]], ['2026-11', [...regular, ...november]]);
+  return {
+    transactions: months.flatMap(([month, rows]) => rows.map(([day, code, amount, memo], index) => ({
+      id: `sample-${Number(month.slice(5))}-${index}`,
+      date: `${month}-${String(day).padStart(2, '0')}`,
+      type: typeof code === 'number' ? 'expense' : 'income',
+      category: typeof code === 'number' ? expenseCategories[code][0] : code,
       amount, memo,
-    })),
-  );
-  return { transactions, budgets: defaultBudgets(), sample: true };
+    }))),
+    budgets: Object.fromEntries(expenseCategories.map(([name, , limit]) => [name, limit])),
+  };
 }
 
-export const sampleThrough = '2026-11-26';
-export const fixedCostCategories = ['住居費', '通信費', '教育'];
-export const isInsurance = row => row.category === '医療・保険' && row.memo.includes('保険');
+function isFixedCost(row) {
+  return row.type === 'expense' && (['住居費', '通信費', '教育'].includes(row.category)
+    || (row.category === '医療・保険' && row.memo.includes('保険')));
+}
 
-export function monthlyTotals(rows) {
-  const months = new Map();
+function ledgerTotals(rows) {
+  const totals = { income: 0, expense: 0, fixed: 0, variable: 0, other: 0, spending: {} };
   for (const row of rows) {
-    const month = row.date.slice(0, 7);
-    if (!months.has(month)) months.set(month, { income: 0, expense: 0, balance: 0 });
-    const total = months.get(month);
-    total[row.type] += row.amount;
-    total.balance = total.income - total.expense;
+    totals[row.type] += row.amount;
+    if (row.type === 'income') continue;
+    totals[isFixedCost(row) ? 'fixed' : row.category === 'その他' ? 'other' : 'variable'] += row.amount;
+    totals.spending[row.category] = (totals.spending[row.category] ?? 0) + row.amount;
   }
-  return months;
+  totals.balance = totals.income - totals.expense;
+  totals.rate = totals.income ? totals.balance / totals.income * 100 : null;
+  return totals;
 }

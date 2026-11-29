@@ -3,26 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f2f5fa">
-  <meta name="description" content="日々の収支、月ごとの支出と予算をつづる家計簿。">
+  <meta name="theme-color" content="#f4f0e2">
+  <meta name="description" content="日々の記録と月ごとのお金の流れをつづる家計簿">
+  <title>かけぼ｜つづる家計簿</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
-  <title>かけぼ｜つづる家計簿</title>
-  <script type="module" src="./main.js"></script>
+  <script defer src="./data.js"></script>
+  <script defer src="./main.js"></script>
 </head>
 <body>
-  <a class="skip" href="#app">本文へ移動</a>
+  <a class="skip" href="#content">本文へ移動</a>
   <header class="masthead">
-    <div class="shell header-inner">
+    <div class="shell masthead-inner">
       <a class="brand" href="#/" aria-label="かけぼ ホーム">
+        <span class="book" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h13v16H7a2 2 0 0 1-2-2zm0 13h13M9 4v13m3-9h3m-3 4h3"/></svg></span>
         <span><strong>かけぼ</strong><small>つづる家計簿</small></span>
       </a>
-      <nav class="desktop-nav" aria-label="主なページ"></nav>
-      <a class="button primary header-add" href="#/add">＋ 記録を追加</a>
+      <nav aria-label="主なページ"></nav>
+      <button class="primary" type="button" data-add>＋ 記録を追加</button>
     </div>
   </header>
-  <main class="shell" id="app" tabindex="-1"></main>
-  <footer class="shell footer"><span>かけぼ ／ つづる家計簿</span><span>記録はこのブラウザーに保存されます</span></footer>
-  <nav class="mobile-nav" aria-label="主なページ"></nav>
+  <main id="content" class="shell" tabindex="-1"></main>
+  <footer class="shell footer"><span>かけぼ ／ つづる家計簿</span><span>この端末の家計簿</span></footer>
+  <dialog id="editor" aria-labelledby="editor-title"></dialog>
+  <p id="status" role="status"></p>
 </body>
 </html>
